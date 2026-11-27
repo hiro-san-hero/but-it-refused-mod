@@ -1,0 +1,180 @@
+name: Build mod
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+      - name: Write mod source files
+        run: |
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { maven { url = 'https://maven.fabricmc.net/' }; gradlePluginPortal() } }
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2G
+          minecraft_version=26.3
+          loader_version=0.19.5
+          fabric_version=0.161.0+26.3
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' }
+          version = '1.0.0'
+          group = 'com.example'
+          base { archivesName = 'refusedmod' }
+          dependencies {
+              minecraft "com.mojang:minecraft:${project.minecraft_version}"
+              implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+              implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+          }
+          tasks.withType(JavaCompile).configureEach { it.options.release = 25 }
+          java { sourceCompatibility = JavaVersion.VERSION_25; targetCompatibility = JavaVersion.VERSION_25 }
+          EOF
+          mkdir -p src/main/resources
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "refusedmod",
+            "version": "1.0.0",
+            "name": "But It Refused",
+            "description": "Plays a transparent frame animation when you pop a totem.",
+            "environment": "client",
+            "entrypoints": { "client": ["com.example.refused.RefusedClient"] },
+            "mixins": ["refusedmod.mixins.json"],
+            "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+          }
+          EOF
+          mkdir -p src/main/resources
+          cat > src/main/resources/refusedmod.mixins.json <<'EOF'
+          {
+            "required": true,
+            "package": "com.example.refused.mixin",
+            "compatibilityLevel": "JAVA_21",
+            "client": ["TotemMixin"],
+            "injectors": { "defaultRequire": 1 }
+          }
+          EOF
+          mkdir -p src/main/java/com/example/refused/mixin
+          cat > src/main/java/com/example/refused/mixin/TotemMixin.java <<'EOF'
+          package com.example.refused.mixin;
+
+          import com.example.refused.RefusedClient;
+          import net.minecraft.client.Minecraft;
+          import net.minecraft.client.multiplayer.ClientPacketListener;
+          import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
+          import org.spongepowered.asm.mixin.Mixin;
+          import org.spongepowered.asm.mixin.injection.At;
+          import org.spongepowered.asm.mixin.injection.Inject;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+          @Mixin(ClientPacketListener.class)
+          public class TotemMixin {
+              @Inject(method = "handleEntityEvent", at = @At("TAIL"))
+              private void refused$onEntityEvent(ClientboundEntityEventPacket packet, CallbackInfo ci) {
+                  Minecraft mc = Minecraft.getInstance();
+                  if (mc.level == null || mc.player == null) return;
+                  // Event 35 = totem of undying used
+                  if (packet.getEventId() == 35 && packet.getEntity(mc.level) == mc.player) {
+                      RefusedClient.start();
+                  }
+              }
+          }
+          EOF
+          mkdir -p src/main/java/com/example/refused
+          cat > src/main/java/com/example/refused/RefusedClient.java <<'EOF'
+          package com.example.refused;
+
+          import com.mojang.blaze3d.platform.NativeImage;
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+          import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+          import net.minecraft.client.DeltaTracker;
+          import net.minecraft.client.Minecraft;
+          import net.minecraft.client.gui.GuiGraphicsExtractor;
+          import net.minecraft.client.renderer.RenderPipelines;
+          import net.minecraft.resources.Identifier;
+          import net.minecraft.server.packs.resources.Resource;
+          import net.minecraft.util.Util;
+
+          import java.io.InputStream;
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.Optional;
+
+          public class RefusedClient implements ClientModInitializer {
+              // Frames live in the jar at assets/refusedmod/textures/gui/frames/f_000.png, f_001.png, ...
+              private static final int FPS = 30;
+              private static final float SCREEN_FRACTION = 0.6f; // animation width relative to screen
+
+              private static final List<Identifier> frames = new ArrayList<>();
+              private static int frameW, frameH;
+              private static boolean loaded = false;
+              private static long startMs = -1;
+
+              @Override
+              public void onInitializeClient() {
+                  HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+                          Identifier.fromNamespaceAndPath("refusedmod", "refused_overlay"),
+                          RefusedClient::extract);
+              }
+
+              private static void extract(GuiGraphicsExtractor g, DeltaTracker tracker) {
+                  if (startMs < 0 || frames.isEmpty()) return;
+                  int idx = (int) ((Util.getMillis() - startMs) * FPS / 1000L);
+                  if (idx >= frames.size()) { startMs = -1; return; }
+
+                  int sw = g.guiWidth(), sh = g.guiHeight();
+                  float scale = (sw * SCREEN_FRACTION) / frameW;
+                  float x = (sw - frameW * scale) / 2f, y = (sh - frameH * scale) / 2f;
+
+                  g.pose().pushMatrix();
+                  g.pose().translate(x, y);
+                  g.pose().scale(scale, scale);
+                  g.blit(RenderPipelines.GUI_TEXTURED, frames.get(idx), 0, 0, 0, 0, frameW, frameH, frameW, frameH);
+                  g.pose().popMatrix();
+              }
+
+              public static void start() {
+                  if (!loaded) load();
+                  if (!frames.isEmpty()) startMs = Util.getMillis();
+              }
+
+              private static void load() {
+                  loaded = true;
+                  var rm = Minecraft.getInstance().getResourceManager();
+                  for (int i = 0; ; i++) {
+                      Identifier id = Identifier.fromNamespaceAndPath("refusedmod",
+                              String.format("textures/gui/frames/f_%03d.png", i));
+                      Optional<Resource> res = rm.getResource(id);
+                      if (res.isEmpty()) break;
+                      if (i == 0) {
+                          try (InputStream in = res.get().open(); NativeImage img = NativeImage.read(in)) {
+                              frameW = img.getWidth();
+                              frameH = img.getHeight();
+                          } catch (Exception e) { e.printStackTrace(); return; }
+                      }
+                      frames.add(id);
+                  }
+              }
+          }
+          EOF
+      - name: Make transparent frames from clip.mp4
+        run: |
+          if [ ! -f clip.mp4 ]; then echo "Upload your video as clip.mp4 in the repo root"; exit 1; fi
+          sudo apt-get install -y ffmpeg
+          mkdir -p src/main/resources/assets/refusedmod/textures/gui/frames
+          ffmpeg -i clip.mp4 -vf "fps=30,colorkey=0x000000:0.2:0.1,format=rgba" -start_number 0 src/main/resources/assets/refusedmod/textures/gui/frames/f_%03d.png
+      - name: Build
+        run: gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: refusedmod-jar
+          path: build/libs/*.jar
