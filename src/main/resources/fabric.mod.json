@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "but_it_refused",
+  "version": "${version}",
+  "name": "But It Refused",
+  "description": "Plays the Undertale But It Refused video when a Totem of Undying activates.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.hyperhero.butrefused.ButItRefusedClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
+
