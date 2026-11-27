@@ -12,20 +12,16 @@ base {
 }
 
 repositories {
-    maven {
-        name = "Minecraft Libraries"
-        url = "https://libraries.minecraft.net"
-
+    mavenCentral {
         content {
-            includeModule("org.lwjgl", "lwjgl-freetype")
-        }
-
-        metadataSources {
-            artifact()
+            excludeGroupByRegex("org\\.lwjgl")
         }
     }
 
-    mavenCentral()
+    maven {
+        name = "Mojang"
+        url = "https://libraries.minecraft.net/"
+    }
 }
 
 loom {
