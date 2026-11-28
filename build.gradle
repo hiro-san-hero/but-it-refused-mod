@@ -12,6 +12,16 @@ base {
 }
 
 repositories {
+    mavenCentral {
+        content {
+            excludeGroupByRegex("org\\.lwjgl")
+        }
+    }
+
+    maven {
+        name = "Mojang"
+        url = "https://libraries.minecraft.net/"
+    }
 }
 
 loom {
