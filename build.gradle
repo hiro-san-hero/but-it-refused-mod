@@ -12,19 +12,6 @@ base {
 }
 
 repositories {
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = "Mojang"
-                url = "https://libraries.minecraft.net/"
-            }
-        }
-        filter {
-            includeModule("org.lwjgl", "lwjgl-freetype")
-        }
-    }
-
-    mavenCentral()
 }
 
 loom {
