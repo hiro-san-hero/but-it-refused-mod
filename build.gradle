@@ -12,16 +12,19 @@ base {
 }
 
 repositories {
-    mavenCentral {
-        content {
-            excludeGroupByRegex("org\\.lwjgl")
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Mojang"
+                url = "https://libraries.minecraft.net/"
+            }
+        }
+        filter {
+            includeModule("org.lwjgl", "lwjgl-freetype")
         }
     }
 
-    maven {
-        name = "Mojang"
-        url = "https://libraries.minecraft.net/"
-    }
+    mavenCentral()
 }
 
 loom {
